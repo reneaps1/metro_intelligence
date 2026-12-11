@@ -30,6 +30,7 @@ from app.core.security import (
     get_current_user,
     hash_password,
     is_token_revoked,
+    oauth2_scheme,
     revoke_token,
     verify_password,
 )
@@ -167,9 +168,15 @@ def refresh(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
     current_user: User = Depends(get_current_user),
+    access_token: str = Depends(oauth2_scheme),
     payload: RefreshRequest | None = Body(default=None),
     db: Session = Depends(get_db),
 ) -> None:
+    # Revoke the access token used for this call too, not only the refresh token.
+    # get_current_user already validated it, so decoding cannot fail here.
+    access_jti = decode_token(access_token).get("jti")
+    if access_jti:
+        revoke_token(access_jti)
     if payload and payload.refresh_token:
         try:
             token_data = decode_token(payload.refresh_token)
