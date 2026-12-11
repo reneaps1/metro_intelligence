@@ -157,6 +157,10 @@ def get_current_user(
     except jwt.InvalidTokenError:
         raise credentials_exc from None
 
+    # Only access tokens authenticate API calls: a (long-lived) refresh token must not.
+    if payload.get("type") != "access":
+        raise credentials_exc
+
     jti = payload.get("jti")
     if not jti or is_token_revoked(jti):
         raise credentials_exc

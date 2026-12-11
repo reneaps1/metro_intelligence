@@ -155,6 +155,35 @@ def test_logout_revokes_refresh_token(client):
     assert resp.status_code == 401
 
 
+def test_refresh_token_cannot_be_used_as_access_token(client):
+    # Regression: get_current_user did not check the token type, so the 7-day
+    # refresh token authenticated any endpoint.
+    login = client.post(
+        "/auth/login",
+        data={"username": DEMO_USERS["metrologist"], "password": KNOWN_PASSWORD},
+    )
+    assert login.status_code == 200
+    refresh_token = login.json()["refresh_token"]
+    resp = client.get("/auth/me", headers={"Authorization": f"Bearer {refresh_token}"})
+    assert resp.status_code == 401
+
+
+def test_logout_revokes_access_token(client):
+    # Regression: logout only revoked the refresh token; the access token kept working.
+    login = client.post(
+        "/auth/login",
+        data={"username": DEMO_USERS["metrologist"], "password": KNOWN_PASSWORD},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/auth/me", headers=headers).status_code == 200
+    resp = client.post(
+        "/auth/logout", headers=headers, json={"refresh_token": login.json()["refresh_token"]}
+    )
+    assert resp.status_code == 204
+    assert client.get("/auth/me", headers=headers).status_code == 401
+
+
 def test_privilege_escalation_blocked(client, role_tokens):
     # metrologist cannot reach an admin-only endpoint (security.user.administer).
     headers = {"Authorization": f"Bearer {role_tokens('metrologist')}"}
